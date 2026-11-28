@@ -12,7 +12,7 @@ the Workshop log the same kind of line for every block they rewrite.
 Put it below any mod that also rewrites these launchers if you want that mod's version instead; on top, this one wins.
 
 ## Install
-Or copy the `Rook's Hangars` folder of this repository into `%USERPROFILE%\Saved Games\Reassembly\mods\` and switch it on in the game's Mods screen.
+Copy the `Rook's Hangars` folder of this repository into `%USERPROFILE%\Saved Games\Reassembly\mods\` and switch it on in the game's Mods screen.
 
 ## Licence
 Code (the `.lua` files and any C++ source) is under the GNU Affero General Public License v3.0 (`LICENSE`); art and text (pictures, this README) are under Creative Commons Attribution-ShareAlike 4.0 (`LICENSES/CC-BY-SA-4.0.txt`).
