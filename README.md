@@ -1,18 +1,23 @@
 # Rook's Hangars
+The game's own drone launchers, each with a cradle: the drone rests in a frame on its launcher, so you can see what it will launch.
 
-Cradles for the stock fighter and drone launchers in Reassembly: the four stock launchers (blocks 313, 319, 412 and
-15010) get arms that hold their fighter in place, so a hangar looks like a hangar and not a missile tube.
+## What it changes
+- The four stock drone launchers (block ids 313, 319, 412 and 15010) get cradle art.
+- Built from the game's own entries: only the look is new.
 
-## What the game says when it loads
-The game logs one line per block, for example «Duplicate block id 313 (313 before relocation) will overwrite previous
-definition». That is the override working: the mod rewrites those four stock blocks on purpose. Large overhauls on
-the Workshop log the same kind of line for every block they rewrite.
-
-## Load order
-Put it below any mod that also rewrites these launchers if you want that mod's version instead; on top, this one wins.
+## Works with
+Any faction or mod. A mod that changes the same four launchers decides their stats where it loads after this one.
 
 ## Install
 Copy the `Rook's Hangars` folder of this repository into `%USERPROFILE%\Saved Games\Reassembly\mods\` and switch it on in the game's Mods screen.
+
+## Rook's Reassembly mods on GitHub
+- [Rook's Living Galaxy](https://github.com/STREALOK/Reassembly-Living_Galaxy)
+- [Brutalisk](https://github.com/STREALOK/Reassembly-Brutalisk-Faction)
+- [Rook's Rules](https://github.com/STREALOK/Reassembly-Rooks_Rules)
+- [Trees of the Night](https://github.com/STREALOK/Trees-of-the-Night)
+- [Rook's Hangars](https://github.com/STREALOK/Reassembly-Rooks_Hangars) (this one)
+- [Rook's Z-Life](https://github.com/STREALOK/Reassembly-Z-Life)
 
 ## Licence
 Code (the `.lua` files and any C++ source) is under the GNU Affero General Public License v3.0 (`LICENSE`); art and text (pictures, this README) are under Creative Commons Attribution-ShareAlike 4.0 (`LICENSES/CC-BY-SA-4.0.txt`).
