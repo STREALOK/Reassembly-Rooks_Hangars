@@ -35,9 +35,17 @@ The plates use the same vertices, shroud sizes, offsets, angles, colours and lay
 
 ## Verification and limits
 
-This branch adds only new files. The install folder has two data files and no scripts, AI, faction definitions, regions or save system. Blocks use `19400–19414`, with hulls `9250–9263` and shroud dies `9270–9277`. No conflicting definitions appeared in the six public projects linked from [Hangars](../README.md) at the time of review. Check other local mods for ID reuse.
+This branch adds only new files. The install folder contains only two declarative data files. It adds no AI, faction definitions, regions or save system. Blocks use `19400–19414`, with hulls `9250–9263` and shroud dies `9270–9277`. No conflicting definitions appeared in the six public projects linked from [Hangars](../README.md) at the time of review. Check other local mods for ID reuse.
 
 From the repository root run `node drydock/build.mjs --check` with Node.js 18 or later. To edit a part, change [build.mjs](build.mjs) and run it without `--check`. That regenerates both Lua tables, all trial ships, the refit guide and the four SVGs. The game itself needs no build step.
+
+To check the original ship too, pass the path of a [Living Galaxy checkout at 44b441c](https://github.com/STREALOK/Reassembly-Living_Galaxy/tree/44b441c99f11a61e66fb34527f6bfd90300ebce6) to the optional read-only fixture.
+
+```sh
+node drydock/build.mjs --check --guild "../Reassembly-Living_Galaxy/Rook's Living Galaxy"
+```
+
+For each slip, this swaps all 20 Drone Bays in a temporary model of Guild Ark. Both versions preserve the 114 contacts counted across the bays, including both ends of bay-to-bay joints. Each mouth clears a 10 × 100 launch lane. Opposing banks face each other, so the test stops before the other bank. Drone navigation across that gap still needs a live test. No Ark file is written.
 
 The generator checks clockwise convex polygons, port types, shroud bounds, payloads, exported data, SVG references, Guild rail spacing, hull separation, clear launch and exhaust paths, and connected sockets. The fifteen trial ships have 198 mounted parts and 264 matched socket pairs in total. Static checks pass. **Engine loading, live flight, balance, rendering and frame cost still need in-game testing.** Try launching both drone types, turning with a damaged wing and zooming out with several carriers active.
 

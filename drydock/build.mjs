@@ -396,12 +396,14 @@ function gap(poly,i,[x,y]) {
   const [nx,ny] = normal(poly,i)
   return nx*(x-poly[i][0])+ny*(y-poly[i][1])
 }
-function disjoint(a,b) {
-  return a.some((_,i)=>b.every(pt=>gap(a,i,pt)>-1e-5))
+function disjoint(a,b,tolerance=1e-5) {
+  return a.some((_,i)=>b.every(pt=>gap(a,i,pt)>-tolerance))
 }
 function fitted(shape,x=0,y=0,a=0) {
-  const hull = mesh(shape,x,y,a)
-  const ports = shapes.get(shape).ports.map(([i,t,kind='NORMAL'])=>{
+  return portGeometry(mesh(shape,x,y,a),shapes.get(shape).ports)
+}
+function portGeometry(hull,table) {
+  const ports = table.map(([i,t,kind='NORMAL'])=>{
     const [x,y] = hull[i], [u,v] = hull[(i+1)%hull.length], [nx,ny] = normal(hull,i)
     return {x:x+t*(u-x), y:y+t*(v-y), nx,ny,kind}
   })
@@ -850,8 +852,64 @@ for(const [file,contents] of files) {
   }
 }
 
+
+// Optional integration fixture. Read the original Guild files, never write them.
+// Published rotations have four decimal places, so this test allows .001 world units.
+function checkArk(blockText,shapeText,arkText) {
+  const rows = Object.values
+  const sourceBlocks = new Map(rows(parseData(blockText)).map(r=>[r[0],r]))
+  const sourceShapes = new Map(rows(parseData(shapeText)).map(r=>[r[0],r[1]]))
+  const ark = rows(parseData(arkText).blocks)
+  for(const id of blocks.keys()) check(!sourceBlocks.has(id),'Living Galaxy block collision '+id)
+  for(const id of shapes.keys()) check(!sourceShapes.has(id),'Living Galaxy shape collision '+id)
+  const sites = ark.map((r,i)=>r[0]===18917?i:-1).filter(i=>i!==-1)
+  check(sites.length===20,'Expected twenty 18917 bays in the reference Guild Ark')
+  const original = ark.map(r=>{
+    const b=sourceBlocks.get(r[0]), table=sourceShapes.get(b.shape)[b.scale-1]
+    const hull=rows(table.verts).map(pt=>move(rows(pt),r[1][0],r[1][1],r[2]))
+    return portGeometry(hull,rows(table.ports).map(rows))
+  })
+  function mates(parts,i) {
+    const links=[]
+    for(const [j,b] of parts.entries()) if(j!==i)
+      for(const p of parts[i].ports) for(const q of b.ports)
+        if(p.kind==='NORMAL' && q.kind==='NORMAL' && hypot(p.x-q.x,p.y-q.y)<.001 &&
+           hypot(p.nx+q.nx,p.ny+q.ny)<.001) links.push([j,p.x,p.y])
+    return links
+  }
+  const clear = (a,b)=>disjoint(a,b,.001)||disjoint(b,a,.001)
+  return [19401,19402].map(id=>{
+    const after=original.slice()
+    for(const i of sites) {
+      const r=ark[i]
+      after[i]=fitted(blocks.get(id).shape,r[1][0],r[1][1],r[2])
+    }
+    let contacts=0
+    for(const i of sites) {
+      const before=mates(original,i), now=mates(after,i)
+      check(before.length && before.length===now.length &&
+        before.every(([j,x,y])=>now.some(([k,u,v])=>k===j && hypot(x-u,y-v)<.001)),
+        'Guild Ark socket change at '+i)
+      contacts+=now.length
+      const p=after[i].ports.find(q=>q.kind==='LAUNCHER')
+      const lane=[[0,5],[100,5],[100,-5],[0,-5]].map(pt=>move(pt,p.x,p.y,atan2(p.ny,p.nx)))
+      for(const [j,b] of after.entries()) if(j!==i) {
+        check(clear(after[i].hull,b.hull),'Guild Ark overlap '+i+' / '+j)
+        check(clear(lane,b.hull),'Guild Ark blocked release '+i+' / '+j)
+      }
+    }
+    return {id,bays:sites.length,contacts}
+  })
+}
+
 const root = dirname(fileURLToPath(import.meta.url))
 const verifying = process.argv.includes('--check')
+const guildIndex=process.argv.indexOf('--guild')
+if(guildIndex!==-1) {
+  check(process.argv[guildIndex+1],'Supply the path to the local Living Galaxy mod folder')
+  const read=name=>readFileSync(resolve(process.argv[guildIndex+1],name),'utf8')
+  console.table(checkArk(read('blocks.lua'),read('shapes.lua'),read('ships/89_Guild Ark.lua')))
+}
 for(const [relative,contents] of files) {
   const path = resolve(root,relative)
   if (verifying) {
