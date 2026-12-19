@@ -530,11 +530,324 @@ const mod = 'Tidemark Drydock/'
 files.set(mod+'blocks.lua',head+'{\n'+[...blocks].map(([id,b])=>printBlock(id,b)).join(',\n')+'\n}\n')
 files.set(mod+'shapes.lua',head+'{\n'+[...shapes.values()].map(({id,name,verts,ports})=>
   '  {'+id+', { -- '+name+'\n    {verts='+lua(verts)+',\n     ports='+lua(ports)+'}\n  }}').join(',\n')+'\n}\n')
-for(const [name,rig] of rigs) {
+function writeShip(folder,name,rig) {
   const lines = rig.map(([id,x,y,a],i)=>
     '    {'+id+', '+lua([x,y])+', '+lua(a)+(i===0?', command={faction=89}':'')+'}')
-  files.set('trials/ships/89_Tidemark '+name+'.lua',
+  files.set(folder+'/ships/89_Tidemark '+name+'.lua',
     '{data={name="Tidemark '+name+'"},\n  blocks={\n'+lines.join(',\n')+'\n  }}\n')
+}
+
+for(const [name,rig] of rigs) writeShip("trials",name,rig)
+
+
+// A dozen optional workshop drawings. The installed folder contains none of them.
+const alternates=[]
+function trial(name,description,rig) {
+  const fit = rig.map(([id,x,y,a=0])=>[id,round(x),round(y),round(a)])
+  const report=verifyRig(name,fit)
+  const exhaust=fit.filter(([id])=>blocks.get(id).thrusterForce).map(([,,,a])=>a)
+  for (const a of [0,PI/2,PI,-PI/2])
+    check(exhaust.some(t=>cos(a-t)>.99999),name+' missing thrust axis')
+  alternates.push({name,description,fit,...report})
+  writeShip('refits',name,fit)
+}
+// Every family retains forward, reverse and both lateral thrust axes.
+function dart(nose) {
+  const r = [[19400,0,0],[19411,-22,0]]
+  if(nose) r.push([nose,24,0])
+  for(const s of signs) {
+    r.push([19408,5,19*s],[19410,5,31*s,-s*PI/2])
+    r.push(nose===19401?[19410,17,19*s,PI]:[19410,nose?41:17,5*s,PI])
+  }
+  return r
+}
+trial('Pip','Learn to brake with two Chimes and no shield.',dart())
+trial('Rain Beetle','Cross the first volley behind a blue dome.',dart(19403))
+trial('Bottlefly','Launch a Swift and reverse behind its wake.',dart(19401))
+
+function fork(center,upper,lower,crossbeam) {
+  const r = [[19400,0,0],[19411,-22,0],[center,24,0]]
+  for(const s of signs) {
+    r.push([crossbeam,0,19*s],[19410,-17,19*s],[19410,-5,31*s,-s*PI/2],
+           [s>0?upper:lower,24,24*s],[19408,19,43*s],[19410,31,43*s,PI])
+  }
+  return r
+}
+trial('Twin Wake','Two green slips share a shielded spine.',fork(19403,19401,19401,19405))
+trial('Red Tide','Cover a retreat with three shielded escorts.',fork(19402,19402,19402,19404))
+trial('Net Hauler','Sweep for cargo between two escort lanes.',fork(19412,19401,19402,19406))
+
+function prow(module,cargo) {
+  const x=module?43:19
+  const r=[[19400,0,0],[19411,-22,0],[19413,x,0,PI/2]]
+  if(module) r.push([module,24,0])
+  for(const s of signs)
+    r.push([19408,x+3.5+7/Math.SQRT2,s*(13.5+7/Math.SQRT2),s*PI/4],
+           [19410,x+12,5*s,PI],[cargo,-5,19*s],[19410,-5,31*s,-s*PI/2])
+  return r
+}
+trial('Sawbill','Ride the angled mounts through a narrow gap.',prow(0,19407))
+trial('Bluebill','Keep reserve cells behind the sloped bow.',prow(19403,19409))
+trial('Mason','Bring a compact factory to the edge of a fight.',prow(19412,19407))
+
+function crossing(center,upper,lower) {
+  const r=[[19400,0,0],[19411,-22,0],[center,24,0]]
+  for(const s of signs)
+    r.push([s>0?upper:lower,0,24*s,s*PI/2],[19408,29,19*s],
+      [19410,29,31*s,-s*PI/2],[19410,41,19*s,PI])
+  return r
+}
+trial('Sidewinder','Strafe across the lane with two broadside slips.',crossing(19403,19401,19401))
+trial('Compass Rose','Send three escorts out on three bearings.',crossing(19401,19402,19402))
+trial('Gatehouse','Build in the middle and launch on both flanks.',crossing(19412,19402,19401))
+
+
+// Static proofs. Reuse every die, angle, hull, colour index and layer in draw order.
+// Gradients interpolate face colours. Turrets, jet plumes and other effects are omitted.
+const white = '#eef6f1', fog = '#9bbac4', ink = '#071421', brass = '#ffd66d'
+const mint = '#6bf7d4', peach = '#ffab70', mauve = '#e3b4ff'
+const fix = x => +x.toFixed(4)
+const point = ([x,y]) => fix(x)+','+fix(y)
+const xml = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function label(x,y,s,size=18,c=fog,weight=500,anchor='start',tracking=0) {
+  return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+c+'" font-weight="'+weight+
+    '" text-anchor="'+anchor+'" letter-spacing="'+tracking+'">'+xml(s)+'</text>\n'
+}
+function path(d,color,width=1,more='') {
+  return '<path d="'+d+'" stroke="'+color+'" stroke-width="'+width+'" fill="none" '+more+'/>\n'
+}
+function circle(x,y,r,c,more='') {
+  return '<circle cx="'+fix(x)+'" cy="'+fix(y)+'" r="'+fix(r)+'" fill="'+c+'" '+more+'/>\n'
+}
+const defs = new Map()
+function poly(vertices,a,b,c,sw) {
+  const key = 'g'+a.slice(1)+b.slice(1)
+  if(a!==b) defs.set(key,'<linearGradient id="'+key+'" x2="36%" y2="100%"><stop stop-color="'+a+
+    '"/><stop offset="1" stop-color="'+b+'"/></linearGradient>\n')
+  return '<polygon points="'+vertices.map(point).join(' ')+'" fill="'+(a===b?a:'url(#'+key+')')+
+         '" stroke="'+c+'" stroke-width="'+sw+'"/>\n'
+}
+function stamp(id,b) {
+  if(defs.has(id)) return
+  const colors = [b.fillColor,b.fillColor1,b.lineColor].map(c=>'#'+c.slice(2))
+  const art = b.shroud.map(s=>poly(layerVerts(s),colors[s.tri_color_id],colors[s.tri_color1_id],
+    colors[s.line_color_id],.116)).join('')
+  defs.set(id,'<g id="'+id+'">\n'+poly(shapes.get(b.shape).verts,...colors,.265)+art+'</g>\n')
+}
+function drawPart(id,x=0,y=0,a=0,payload=false) {
+  const ref = 'b'+id+(payload?'p':'')
+  const b = blocks.get(id)
+  stamp(ref,payload?b.replicateBlock:b)
+  return '<use xlink:href="#'+ref+'" transform="translate('+x+' '+y+') rotate('+fix(a*180/PI)+')"/>\n'
+}
+function place(x,y,k,body) {
+  return '<g transform="translate('+x+' '+y+') scale('+k+' -'+k+')">\n'+body+'</g>\n'
+}
+function drawRig(name,x,y,k) {
+  return place(x,y,k,rigs.get(name).map(part=>drawPart(...part)).join(''))
+}
+function proof(filename,w,h,title,desc,body) {
+  const result = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '+
+    'width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" role="img" font-family="Arial, Helvetica, sans-serif" stroke-linejoin="round">\n'+
+    '<title>'+xml(title)+'</title>\n<desc>'+xml(desc)+'</desc>\n<defs>\n'+
+    '<radialGradient id="sea" cx="70%" cy="44%" r="78%"><stop stop-color="#113744"/>'+
+    '<stop offset=".65" stop-color="#0b1e2c"/><stop offset="1" stop-color="'+ink+'"/></radialGradient>\n'+
+    '<pattern id="sounding" width="32" height="32" patternUnits="userSpaceOnUse">'+
+    '<path d="M0 0H32M0 0V32" fill="none" stroke="#8bb4c2" stroke-opacity=".115"/></pattern>\n'+
+    [...defs.values()].join('')+'</defs>\n<rect width="100%" height="100%" fill="url(#sea)"/>\n'+
+    '<rect width="100%" height="100%" fill="url(#sounding)"/>\n'+body+'</svg>\n'
+  files.set('plates/'+filename+'.svg',result)
+  defs.clear()
+}
+function compass(x,y,r) {
+  let body = ''
+  for(const k of [.4,.72,1])
+    body+=circle(x,y,r*k,'none','stroke="#396273" stroke-opacity=".65" stroke-dasharray="'+(k===1?'1 0':'5 9')+'"')
+  for(let i=0;i<96;i++) {
+    const a=PI*i/48
+    const at=d=>point([x+d*cos(a),y+d*sin(a)])
+    body+=path('M'+at(r+4)+' L'+at(r+(i%8===0?20:9)),i%8?'#356071':'#7195a1',i%8?1:2)
+  }
+  return body
+}
+function nameplate(w,tag) {
+  return path('M72 74H'+(w-72),'#3b6472')+
+    label(72,52,'LANES GUILD   /   89',19,brass,700,'start',3)+
+    label(w-72,52,tag,18,fog,600,'end',3)
+}
+function poster() {
+  let body=nameplate(1560,'TIDEMARK   /   01') + compass(1090,486,363)
+  body+=label(70,221,'Tidemark',108,white,700,'start',-4)+
+    label(70,326,'Drydock',108,brass,700,'start',-4)+
+    label(76,394,'15 BLOCKS    /    02 DRONES    /    03 SHIPS',20,fog,700,'start',2)+
+    path('M76 436H602','#3b6472')+label(76,487,'FOLLOW THE CHEVRONS',17,white,700,'start',3)
+  for (const [id,y,c,title,stat] of [
+    [19401,588,mint,'Swift','5 s  /  light escort'],
+    [19402,759,peach,'Oyster','8 s  /  shielded escort']]) {
+    body+=place(139,y,5,drawPart(id))+
+      path('M213 '+y+'h19m-6 -6l6 6 -6 6',c,2)+place(294,y,8,drawPart(id,0,0,0,true))+
+      label(369,y-3,title,34,c,700)+label(369,y+33,stat,22,white)
+  }
+  body+=drawRig('Pearl Diver',970,486,5.1)
+  body+=path('M72 893H1488','#3b6472')+
+    label(72,942,'TWO SLIPS   /   ONE FOOTPRINT',17,fog,600,'start',2)+
+    label(1488,942,'PEARL DIVER   /   33 BLOCKS',19,brass,700,'end',2)
+  proof('tidemark',1560,980,'Tidemark Drydock','Two original escort launchers with a side-by-side view of their drones and the 33-block Pearl Diver.',body)
+}
+function catalogue() {
+  const details = [
+    'Command  /  95 power per second','Light escort every 5 s','Shielded escort every 8 s',
+    'Shield  /  790 strength','Generator  /  145 per second','Armoured beam  /  330 cargo',
+    'Tractor  /  1,420 reach','Hold  /  285 cargo','Autofire  /  760 range',
+    'Reserve  /  735 power','Jet  /  69,200 thrust','Drive  /  172,000 thrust',
+    'Factory  /  590 tractor reach','Armour  /  four angled sockets','Spacer  /  10 by 6'
+  ]
+  let body=nameplate(1536,'TIDEMARK   /   02')+
+    label(71,162,'Socket guide',60,white,700,'start',-2)
+  for (const [x,c,s] of [[741,white,'Mount'],[960,peach,'Launch'],[1192,mauve,'Thrust']])
+    body+=circle(x,145,7,c)+label(x+21,153,s,23,c,600)
+  for (const [id,b] of blocks) {
+    const i=id-19400,x=72+464*(i%3),y=218+350*Math.floor(i/3)
+    const w=shapes.get(b.shape).verts
+    const dim=2*Math.max(...w.map(pt=>pt[0]))+' × '+2*Math.max(...w.map(pt=>pt[1]))
+    const marks=fitted(b.shape).ports.map(p=>
+      circle(p.x,p.y,.59,p.kind==='LAUNCHER'?peach:p.kind==='THRUSTER_OUT'?mauve:white,
+        'stroke="'+ink+'" stroke-width=".24"')).join('')
+    body+=path('M'+x+' '+y+'h425','#467180')+
+      label(x,y+30,id,18,'#a8c2ca',600,'start',2)+label(x+425,y+30,dim,18,fog,500,'end')+
+      place(x+212,y+144,8.2,drawPart(id)+marks)+
+      label(x+212,y+283,b.name,30,'#'+b.lineColor.slice(2),700,'middle')+
+      label(x+212,y+315,details[i],20,white,400,'middle')
+  }
+  body+=path('M72 1970H1464','#467180')+
+    label(72,2012,'ONE SCALE   /   WORLD UNITS',17,fog,600,'start',2)+
+    label(1464,2012,'TIDEMARK DRYDOCK',17,fog,600,'end',2)
+  proof('sockets',1536,2050,'Tidemark socket guide','Fifteen hulls at one scale. White dots are normal ports, peach dots launch drones and lilac dots mark exhaust.',body)
+}
+function finches() {
+  let body=nameplate(1490,'TIDEMARK   /   03')+
+    label(70,155,'Swap three parts',58,white,700,'start',-2)+
+    label(1418,149,'Keep the same sockets.',26,fog,500,'end')
+  for(const [i,name,c,line] of [[0,'Wake Finch',mint,'Lock Beams and a Swift Slip'],
+    [1,'Toll Finch',peach,'Copper Still, Salvage Reel and Oyster Slip']]) {
+    const x=398+i*694
+    body+=compass(x,473,255)+drawRig(name,x-13,473,6.55)+
+      label(x,800,name,36,c,700,'middle')+
+      label(x,839,line,23,white,500,'middle')+
+      label(x,883,'13 BLOCKS   /   '+trials[i].points+' P',18,fog,600,'middle',2)
+  }
+  proof('finches',1490,944,'Two Finch fittings','A pair of interchangeable thirteen-block trial hulls with matching hardpoints.',body)
+}
+poster()
+catalogue()
+finches()
+
+
+function refitPlate() {
+  let body=nameplate(1536,'TIDEMARK   /   04')+
+    label(72,159,'Twelve refits',60,white,700,'start',-2)+
+    label(1464,148,'Four hulls. Three ways to fly each.',25,fog,500,'end')
+  for(const [i,{fit,name,points,mounts}] of alternates.entries()) {
+    const x=72+(i%3)*464, y=220+Math.floor(i/3)*432
+    const verts=fit.flatMap(([id,x,y,a])=>mesh(blocks.get(id).shape,x,y,a))
+    const xx=verts.map(pt=>pt[0]), yy=verts.map(pt=>pt[1])
+    const cx=(Math.min(...xx)+Math.max(...xx))/2, cy=(Math.min(...yy)+Math.max(...yy))/2
+    const k=3.1
+    body+=path('M'+x+' '+y+'h428','#467180')+
+      place(fix(x+214-k*cx),fix(y+179+k*cy),k,fit.map(part=>drawPart(...part)).join(''))+
+      label(x+214,y+371,name,29,white,700,'middle')+
+      label(x+214,y+402,mounts+' BLOCKS   /   '+points+' P',17,brass,600,'middle',1)
+  }
+  proof('refits',1536,1980,'Twelve alternate Tidemark hulls','Each row shows a family in three configurations. All twelve are shown at one scale.',body)
+  const lines = alternates.map(({name,description,mounts,mates,points})=>
+    '| ['+name+'](ships/89_Tidemark%20'+name.replaceAll(' ','%20')+'.lua) | '+points+' | '+
+      mounts+' | '+mates+' | '+description+' |')
+  files.set('refits/README.md',[
+    '# Twelve quick refits','',
+    'The [base pack](../README.md) works without these ships. To try one, copy the chosen file to '+
+    'the local Tidemark Drydock mod’s \u0060ships\u0060 folder. Create the folder if needed. Each filename '+
+    'begins with \u006089_Tidemark \u0060. The hull may also enter Guild fleets.','',
+    '![Twelve alternate layouts at a common scale](../plates/refits.svg)','',
+    'P is the sum of the listed part costs. The pairs column counts touching sockets with opposing normals. '+
+    'The four families are the short dart, the fork, the armoured prow and the broadside carrier.','',
+    '| Design | P | Parts | Pairs | Try this in Sandbox |','|---|---:|---:|---:|---|',
+    ...lines,'',
+    'All drawings pass the same static checks as the three trials. Flight, combat balance and game loading still need playtesting.',''
+  ].join('\n'))
+}
+refitPlate()
+
+
+// Read back our restricted data dialect (positional tables, named fields, flags and
+// hex colours). This inspects the emitted text without interpreting any Lua.
+function parseData(source) {
+  source=source.trimEnd()
+  const atom = /\s*(--[^\n]*|[{},=]|"(?:\\.|[^"\\])*"|0x[\da-f]+|-?\d+(?:\.\d+)?|[a-zA-Z_]\w*(?:\|[a-zA-Z_]\w*)*)/y
+  const tokens=[]
+  while(atom.lastIndex<source.length) {
+    const start=atom.lastIndex
+    const m=atom.exec(source)
+    check(m,'Unexpected token near '+source.slice(start,start+36))
+    if(!m[1].startsWith('--')) tokens.push(m[1])
+  }
+  let cursor=0
+  function value() {
+    const token=tokens[cursor++]
+    check(token && ![',','}','='].includes(token),'Missing value at token '+cursor)
+    if(token.startsWith('"')) return JSON.parse(token)
+    if(token!=='{') return /^-?\d/.test(token)&&!token.startsWith('0x') ? Number(token) : token
+    const fields={}
+    let index=0
+    while(tokens[cursor]!=='}') {
+      let key=index
+      if(tokens[cursor+1]==='=') {
+        key=tokens[cursor]
+        check(/^[A-Za-z_]\w*$/.test(key),'Invalid field '+key)
+        cursor+=2
+      } else index++
+      check(!Object.hasOwn(fields,key),'Repeated field '+key)
+      fields[key]=value()
+      if(tokens[cursor]===',') cursor++
+      else check(tokens[cursor]==='}','Missing separator at token '+cursor)
+    }
+    cursor++
+    return fields
+  }
+  const result=value()
+  check(cursor===tokens.length,'Unconsumed data')
+  return result
+}
+function same(actual,expected,at) {
+  if(typeof expected!=='object') {
+    check(actual===expected,'Data mismatch at '+at)
+    return
+  }
+  check(actual && typeof actual==='object' && Object.keys(expected).length===Object.keys(actual).length,
+    'Table length at '+at)
+  for(const key of Object.keys(expected)) same(actual[key],expected[key],at+'.'+key)
+}
+same(parseData(files.get(mod+'blocks.lua')),[...blocks].map(([id,b])=>({0:id,...b})),'blocks')
+same(parseData(files.get(mod+'shapes.lua')),[...shapes.values()].map(({id,verts,ports})=>
+  [id,[{verts,ports}]]),'shapes')
+for(const [file,contents] of files) {
+  if(file.includes('/ships/')) {
+    const name=file.split('89_Tidemark ')[1].slice(0,-4)
+    const rig=rigs.get(name)||alternates.find(t=>t.name===name).fit
+    const expected=rig.map(([id,x,y,a],i)=>({0:id,1:[x,y],2:a,...(i?{}:{command:{faction:89}})}))
+    same(parseData(contents),{data:{name:'Tidemark '+name},blocks:expected},file)
+  }
+  if(file.endsWith('.svg')) {
+    const ids=[...contents.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
+    check(new Set(ids).size===ids.length && !/NaN|undefined|Infinity/.test(contents),'Invalid SVG '+file)
+    for(const m of contents.matchAll(/(?:href="#|url\(#)([\w-]+)/g))
+      check(ids.includes(m[1]),'Broken SVG reference '+m[1])
+    const stack=[]
+    for(const [tag,closing,key] of contents.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+      if(closing) check(stack.pop()===key,'Unbalanced '+key)
+      else if(!tag.endsWith('/>')) stack.push(key)
+    }
+    check(!stack.length,'Open tags in '+file)
+  }
 }
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -549,4 +862,4 @@ for(const [relative,contents] of files) {
   }
 }
 console.log((verifying?'Checked ':'Built ')+files.size+' files from '+blocks.size+' blocks and '+shapes.size+' shapes.')
-console.table(trials)
+console.table([...trials,...alternates.map(({name,mounts,mates,points})=>({name,mounts,mates,points}))])
